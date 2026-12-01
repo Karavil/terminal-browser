@@ -65,8 +65,6 @@ impl NativePairing {
             .is_some_and(|at| now.saturating_duration_since(at) > STREAM_WINDOW)
         {
             self.settle(Mark::Rejected);
-            self.paired = false;
-            self.rejected = false;
         }
         for event in events {
             match event {
@@ -316,7 +314,7 @@ mod tests {
         );
 
         let later = now + STREAM_WINDOW * 2;
-        pairing.ingest(vec![scroll(9.0, 0)], 1.0, later, &mut hover, PANE, PAD);
+        pairing.ingest(vec![scroll(9.0, PHASE_BEGAN)], 1.0, later, &mut hover, PANE, PAD);
         assert!(
             pairing.take().1.is_empty(),
             "a later gesture waits for its own tick"
@@ -886,6 +884,37 @@ mod tests {
         let marks = hidden.pairing.take_marks();
         assert_eq!(steps.len(), 3);
         assert_eq!(marks, vec![(0, Mark::Unconfirmed), (2, Mark::Rejected), (2, Mark::Unconfirmed)]);
+    }
+
+    #[test]
+    fn a_confirmed_gesture_that_pauses_keeps_scrolling_when_it_resumes_short_of_a_line() {
+        let start = Instant::now();
+        let mut visible = Instance::located_at(LEFT, start);
+        let mut hidden = Instance::located_at(LEFT, start);
+        let mut terminal = Terminal::default();
+        let cursor = (500.0, 500.0);
+        let mut now = play(
+            &flick(&[20.0, 20.0, 20.0, 20.0], cursor)[..3],
+            start,
+            &mut [&mut visible, &mut hidden],
+            &mut terminal,
+            |_| 0,
+            |_| {},
+        );
+        let mut input = 60.0;
+        for _ in 0..3 {
+            now += STREAM_WINDOW * 3;
+            visible.settle(now);
+            hidden.settle(now);
+            let burst: Vec<Step> = [4.0, 4.0, 4.0].iter().map(|&delta| Step { delta, phase: PHASE_CHANGED, cursor }).collect();
+            input += total(&burst);
+            now = play(&burst, now, &mut [&mut visible, &mut hidden], &mut terminal, |_| 0, |_| {});
+        }
+        now += STREAM_WINDOW * 3;
+        visible.settle(now);
+        hidden.settle(now);
+        assert_eq!(visible.delivered, input, "bursts too short for a tick of their own are still this pane's gesture");
+        assert_eq!(hidden.delivered, 0.0);
     }
 
     #[test]
