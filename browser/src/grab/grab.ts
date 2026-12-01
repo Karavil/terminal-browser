@@ -132,13 +132,17 @@ export class CopyOnSelect {
   }
 }
 
-const ACTIVATE_SCRIPT = `(() => {
+function activationScript(): string {
+  const selector = bundledAsset("rex-selection.js");
+  return `(() => {
   const api = (window.__REACT_GRAB__ ??= globalThis.__REACT_GRAB_MODULE__?.init({ telemetry: false }));
   if (!api) return "missing";
   (${REGISTER_PLUGIN})(api);
+  ${selector ? fs.readFileSync(selector, "utf8") : ""}
   api.activate();
   return "active";
 })()`;
+}
 
 const DEACTIVATE_SCRIPT = "window.__REACT_GRAB__?.deactivate()";
 
@@ -204,7 +208,7 @@ export class Grab {
     await this.listen();
     const loaded = await this.runJs("Boolean(window.__REACT_GRAB__)");
     if (!loaded) await this.runJs(reactGrabLibrary());
-    const result = await this.runJs(ACTIVATE_SCRIPT);
+    const result = await this.runJs(activationScript());
     if (result !== "active") {
       throw new Error("react-grab failed to start");
     }

@@ -566,6 +566,8 @@ const BROWSER_FLAGS = [
   "--ssh=",
   "--split-dir=",
   "--parent-tty=",
+  "--on-selection=",
+  "--opencode-session=",
 ];
 
 const APP_MODE_FLAGS = [
@@ -650,6 +652,26 @@ async function tryAdopt(args: string[], direction: Direction | null): Promise<bo
 
 async function openCommand(args: string[]) {
   requirePaneAccess();
+  const destinations = ["--on-selection", "--opencode-session"] as const;
+  for (const flag of destinations) {
+    const value = takeFlag(args, flag);
+    if (value !== undefined) args.push(`${flag}=${value}`);
+  }
+  const callbacks = args.filter((arg) => destinations.some((flag) => arg.startsWith(`${flag}=`)));
+  if (callbacks.length > 1) fail("choose one selection callback per browser");
+  if (callbacks.length) {
+    if (!process.env.REX_BLOCK) fail("selection callbacks require a Rex pane");
+    const file = flagEq(args, "--on-selection");
+    if (file !== undefined) {
+      if (!file) fail("--on-selection requires an executable path");
+      const absolute = path.resolve(file);
+      if (!fs.statSync(absolute).isFile()) fail("--on-selection requires an executable file");
+      fs.accessSync(absolute, fs.constants.X_OK);
+      args[args.indexOf(callbacks[0])] = `--on-selection=${absolute}`;
+    } else if (!/^ses_[A-Za-z0-9_-]+$/.test(flagEq(args, "--opencode-session") ?? "")) {
+      fail("--opencode-session requires a session ID");
+    }
+  }
   const owned = process.env.PIXEL_TTY ?? ownTtyPath();
   if (process.env.PIXEL_EMBED || (owned && findOwner(owned))) {
     rejectUnknownFlags(args);
@@ -666,7 +688,7 @@ async function openCommand(args: string[]) {
     fail(`unexpected ${positionals[1]} (one url; --split <direction> opens a new pane)`);
   }
   const targeted = Boolean(process.env.TERMINAL_BROWSER_INTEROP_TARGET);
-  if (!noMerge && (split !== null || targeted) && !args.some((arg) => arg.startsWith("--ssh="))) {
+  if (!noMerge && !callbacks.length && (split !== null || targeted) && !args.some((arg) => arg.startsWith("--ssh="))) {
     if (await tryAdopt(args, targeted ? null : split)) return;
   }
   await requireGraphics(await currentTerminal());

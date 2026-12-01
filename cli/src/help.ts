@@ -25,6 +25,9 @@ Options:
   --transparent         [placeholder copy: Let the terminal show through pages that do not paint
                         a background. Persist it with terminal-browser config set window.transparent on]
   --no-merge            Do not open the terminal-browser instance as a tab in a neighbor terminal-browser
+  --opencode-session <id>  In Rex, submit element comments to this OpenCode session.
+  --on-selection <file>    In Rex, run this executable on submit with JSON on stdin:
+                           { id, url, selection, comment }. Use one callback option per browser.
 
 
 Examples:

@@ -1,4 +1,6 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { promisify } from "node:util";
 import net from "node:net";
 import path from "node:path";
 
@@ -266,6 +268,8 @@ class Session {
   private copyWatchers = new Map<number, CopyOnSelect>();
   private readonly copyOnSelect: boolean;
   private readonly agentPanes: AgentPaneFinder;
+  private readonly selectionDestination: { executable: string } | { session: string } | null;
+  private rexCommentPending = false;
   private shownRecord: RecordSession | null = null;
   private recordStarting = false;
   private readonly defaultUrl: string;
@@ -278,6 +282,9 @@ class Session {
     this.terminal = socket ? socketTerminal(socket) : detect(ctx.env);
     this.marker = `terminal-browser:${ctx.key}`;
     this.argv = ctx.argv;
+    const executable = flagValue(this.argv, "--on-selection");
+    const session = flagValue(this.argv, "--opencode-session");
+    this.selectionDestination = executable ? { executable } : session ? { session } : null;
     this.agentPanes = new AgentPaneFinder({
       terminal: this.terminal,
       parentTty: flagValue(this.argv, "--parent-tty"),
@@ -1039,11 +1046,11 @@ class Session {
     this.tabs.activeHandle?.zoom(direction);
   }
 
-  private uiZoom = 1;
+  private uiZoom = 1.4;
 
   private zoomUi(direction: ZoomDirection) {
     const step = 1.1;
-    const next = direction === 0 ? 1 : this.uiZoom * (direction > 0 ? step : 1 / step);
+    const next = direction === 0 ? 1.4 : this.uiZoom * (direction > 0 ? step : 1 / step);
     this.uiZoom = Math.min(3, Math.max(0.5, Number(next.toFixed(3))));
     this.recalculateLayout();
     this.render();
@@ -1460,6 +1467,22 @@ class Session {
   }
 
   private async sendGrab(handle: WebViewHandle, content: string, region: GrabRegion | null) {
+    if (this.selectionDestination || this.ctx.env.TERMINAL_BROWSER_REX_COMMENTS === "1") {
+      if (this.rexCommentPending || handle !== this.tabs.activeHandle || typeof content !== "string") return;
+      this.rexCommentPending = true;
+      try {
+        const args = { ...this.selectionDestination, id: `msg_${randomUUID()}`, url: handle.state.url, selection: content.slice(0, 8192), cwd: this.ctx.cwd };
+        const { stdout } = await promisify(execFile)("rex", ["do", "terminal_browser_annotate", "--args", JSON.stringify(args), "--json"], { env: this.ctx.env });
+        const result = JSON.parse(stdout);
+        if (result === "sent" || result === "copied") this.showToast(result === "sent" ? "Comment sent" : "Comment copied", "done");
+      } catch (error) {
+        const detail = (error as { stderr?: string }).stderr?.trim();
+        this.showToast(detail || "Could not open the Rex comment action", "failed");
+      } finally {
+        this.rexCommentPending = false;
+      }
+      return;
+    }
     const screenshot = region ? await grabScreenshot(handle, region, content, handle.state.url) : null;
     if (screenshot) await screenshot.copyWithText().catch(() => this.root?.setClipboard(content));
     else this.root?.setClipboard(content);

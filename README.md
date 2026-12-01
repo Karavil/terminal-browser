@@ -48,6 +48,18 @@ terminal-browser upgrade # upgrade to the latest version
 
 
 
+### Element comments in Rex (this fork)
+
+Load the companion `terminal-browser.lua` module in Rex, then open a browser linked to the current OpenCode conversation:
+
+```sh
+terminal-browser open localhost:3000 --split right --opencode-session "$OPENCODE_SESSION_ID"
+```
+
+Focus the browser, press **Ctrl+Y** or **Ctrl+G**, and click an element. Type your comment and press **Enter** to start a turn in the linked session. **Esc** discards the comment. The controls start at 140% scale; the page keeps its own zoom.
+
+For another destination, use `--on-selection ./my-handler` instead. The Rex action runs that executable directly after submit and writes one JSON object to stdin: `{ "id": "…", "url": "…", "selection": "…", "comment": "…" }`. Exit zero to confirm delivery. Without a callback, a standard launch keeps the normal send-to-agent flow. The Lua launcher opens a page-only pane and copies the comment if no destination was supplied.
+
 ### Use cases:
 - You can have a coding agent and website scoped to the same terminal tab
 - Your agent has full access to interact with open terminal-browsers, which gives your agent the capability to use the web
@@ -76,7 +88,7 @@ terminal-browser upgrade # upgrade to the latest version
 | Copy / paste / cut | cmd+c / cmd+v / cmd+x | ctrl+c / ctrl+v / ctrl+x |
 | Record page (start/stop) | ctrl+shift+r | ctrl+shift+r |
 | Complete recording review | ctrl+enter | ctrl+enter |
-| Start element selection (send to agent) | ctrl+g | ctrl+g |
+| Start element selection (send to agent) | ctrl+y or ctrl+g | ctrl+y or ctrl+g |
 | Clear browsing data | cmd+shift+x or ctrl+shift+x | ctrl+shift+x |
 | Close popup / overlay | escape | escape |
 
