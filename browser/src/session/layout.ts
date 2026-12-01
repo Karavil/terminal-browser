@@ -92,6 +92,7 @@ export interface ChromeOptions {
   bordered: boolean;
   rounded: boolean;
   toolbar: boolean;
+  preview?: boolean;
 }
 
 export function computeLayout(
@@ -104,7 +105,7 @@ export function computeLayout(
   const toolbarHeight =
     options.bare || !options.toolbar
       ? 0
-      : Math.min(info.height - info.cellHeight, Math.round(info.basePx * 2.1));
+      : Math.min(info.height - info.cellHeight, Math.round(info.basePx * (options.preview ? 3.15 : 2.1)));
   const stroke = Math.max(1, Math.round(scale));
   const frame = !options.bare && options.bordered ? stroke : 0;
   const padded = !options.bare && options.padded;

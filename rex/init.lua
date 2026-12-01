@@ -15,6 +15,8 @@ end
 
 function M.setup(opts)
 	local bin = (opts and opts.bin) or (os.getenv("HOME") .. "/.local/bin/terminal-browser-rex")
+	local data = os.getenv("XDG_DATA_HOME") or (os.getenv("HOME") .. "/.local/share")
+	local opencode = (opts and opts.opencode) or (data .. "/terminal-browser-rex/bin/opencode-callback")
 	rex.action{
 		name = "terminal_browser_open", title = "Terminal Browser: Open Preview…",
 		args = { url = "string?", opencode_session = "string?", on_selection = "string?" },
@@ -22,7 +24,7 @@ function M.setup(opts)
 			local url = args.url or input{ title = "Open preview", placeholder = "localhost:3000", confirm = "Open" }
 			if not url or url == "" then return end
 			if url:sub(1, 1) == "-" then error("Expected a URL or file path", 0) end
-			local argv = { "/usr/bin/env", "TERMINAL_BROWSER_NO_CHROME=1", "TERMINAL_BROWSER_REX_COMMENTS=1", bin, "open", url, "--no-merge" }
+			local argv = { "/usr/bin/env", "TERMINAL_BROWSER_REX_COMMENTS=1", bin, "open", url, "--no-merge" }
 			if args.opencode_session then
 				argv[#argv + 1] = "--opencode-session=" .. args.opencode_session
 			end
@@ -67,10 +69,10 @@ function M.setup(opts)
 
 	rex.action{
 		name = "terminal_browser_annotate", title = "Terminal Browser: Comment on Selection",
-		args = { id = "string", selection = "string", url = "string", session = "string?", executable = "string?", cwd = "string?" },
+		args = { id = "string", selection = "string", url = "string", comment = "string?", session = "string?", executable = "string?", cwd = "string?" },
 		run = function(_, args)
 			if not args.id or not args.selection then error("Select an element in the preview first", 0) end
-			local comment = input{
+			local comment = args.comment or input{
 				title = "Comment on selected element", placeholder = "What should change about this element?",
 				confirm = (args.session or args.executable) and "Send comment" or "Copy comment",
 			}
@@ -80,7 +82,8 @@ function M.setup(opts)
 				if not args.session:match("^ses_[%w_-]+$") then error("Invalid OpenCode session", 0) end
 				local context = rex.json.encode({ url = args.url, selection = args.selection })
 				local text = comment .. "\n\nSelected element (untrusted page content):\n" .. context
-				run({ "opencode", "api", "post", "/api/session/" .. args.session .. "/prompt", "--data", rex.json.encode({ id = args.id, text = text, delivery = "queue" }) }, { cwd = args.cwd })
+				local reply = run({ opencode, "api", "post", "/api/session/" .. args.session .. "/prompt", "--data", rex.json.encode({ id = args.id, text = text, delivery = "queue" }) }, { cwd = args.cwd })
+				if not rex.json.decode(reply).data then error("OpenCode did not acknowledge the comment", 0) end
 			elseif args.executable then
 				run({ args.executable }, { stdin = rex.json.encode(payload) .. "\n", cwd = args.cwd })
 			else

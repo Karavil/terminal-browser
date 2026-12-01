@@ -58,7 +58,7 @@ terminal-browser open localhost:3000 --split right --opencode-session "$OPENCODE
 
 Focus the browser, press **Ctrl+Y** or **Ctrl+G**, and click an element. Type your comment and press **Enter** to start a turn in the linked session. **Esc** discards the comment. The controls start at 140% scale; the page keeps its own zoom.
 
-For another destination, use `--on-selection ./my-handler` instead. The Rex action runs that executable directly after submit and writes one JSON object to stdin: `{ "id": "…", "url": "…", "selection": "…", "comment": "…" }`. Exit zero to confirm delivery. Without a callback, a standard launch keeps the normal send-to-agent flow. The Lua launcher opens a page-only pane and copies the comment if no destination was supplied.
+The preview bar shows the address, navigation icons and shortcut hints. Click **Select**, then an element, to write a comment in the bar. The destination is shown next to the hints. For another destination, use `--on-selection ./my-handler`. The Rex action runs that executable directly after submit and writes one JSON object to stdin: `{ "id": "…", "url": "…", "selection": "…", "comment": "…" }`. Exit zero to confirm delivery. The Lua launcher copies the comment if no destination was supplied. Without a callback, a standard launch keeps the normal send-to-agent flow.
 
 ### Use cases:
 - You can have a coding agent and website scoped to the same terminal tab

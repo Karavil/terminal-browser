@@ -270,6 +270,10 @@ class Session {
   private readonly agentPanes: AgentPaneFinder;
   private readonly selectionDestination: { executable: string } | { session: string } | null;
   private rexCommentPending = false;
+  private previewDraft: { id: string; url: string; selection: string; sending: boolean; error: string } | null = null;
+  private get previewBar() {
+    return this.ctx.env.TERMINAL_BROWSER_NO_CHROME !== "1" && (this.selectionDestination !== null || this.ctx.env.TERMINAL_BROWSER_REX_COMMENTS === "1");
+  }
   private shownRecord: RecordSession | null = null;
   private recordStarting = false;
   private readonly defaultUrl: string;
@@ -610,6 +614,13 @@ class Session {
         devtools={this.devtoolsView()}
         profiling={this.profiling}
         grabActive={this.activeGrab()?.active ?? false}
+        previewControls={this.previewBar ? {
+          destination: !this.selectionDestination ? "Clipboard" : "session" in this.selectionDestination ? "OpenCode" : "Callback",
+          shortcut: (command) => this.keymap.labels(command).find((label) => label.startsWith("ctrl+")) ?? this.keymap.label(command),
+          draft: this.previewDraft,
+          submit: (text) => void this.submitComment(text),
+          cancel: () => this.closeComment(),
+        } : null}
         env={this.ctx.env}
         displayScale={this.root.displayScale}
       />,
@@ -862,6 +873,10 @@ class Session {
     }
     if (command === "quit") {
       this.shutdown();
+      return true;
+    }
+    if (this.previewDraft) {
+      if (event.key === "escape") this.closeComment();
       return true;
     }
     const { ctrl, alt, shift, super: sup } = event.mods;
@@ -1377,6 +1392,10 @@ class Session {
     }
     if (id === "settings") return this.openSettings();
     if (id === "clear-data") return this.openClearData();
+    if (menu?.kind === "toolbar" && (id === "url.edit" || id === "tab.copyLink")) {
+      this.runCommand(id);
+      return;
+    }
     const tab = this.tabs.active;
     const handle = tab?.ref.current;
     if (!menu || !tab || !handle) return;
@@ -1468,13 +1487,19 @@ class Session {
 
   private async sendGrab(handle: WebViewHandle, content: string, region: GrabRegion | null) {
     if (this.selectionDestination || this.ctx.env.TERMINAL_BROWSER_REX_COMMENTS === "1") {
-      if (this.rexCommentPending || handle !== this.tabs.activeHandle || typeof content !== "string") return;
+      if (this.rexCommentPending || this.previewDraft || handle !== this.tabs.activeHandle || typeof content !== "string") return;
+      const selection = { id: `msg_${randomUUID()}`, url: handle.state.url, selection: content.slice(0, 8192) };
+      if (this.previewBar) {
+        this.previewDraft = { ...selection, sending: false, error: "" };
+        this.toolbarShown = true;
+        this.enterOverlay([]);
+        this.recalculateLayout();
+        this.render();
+        return;
+      }
       this.rexCommentPending = true;
       try {
-        const args = { ...this.selectionDestination, id: `msg_${randomUUID()}`, url: handle.state.url, selection: content.slice(0, 8192), cwd: this.ctx.cwd };
-        const { stdout } = await promisify(execFile)("rex", ["do", "terminal_browser_annotate", "--args", JSON.stringify(args), "--json"], { env: this.ctx.env });
-        const result = JSON.parse(stdout);
-        if (result === "sent" || result === "copied") this.showToast(result === "sent" ? "Comment sent" : "Comment copied", "done");
+        await this.deliverComment(selection);
       } catch (error) {
         const detail = (error as { stderr?: string }).stderr?.trim();
         this.showToast(detail || "Could not open the Rex comment action", "failed");
@@ -1491,6 +1516,40 @@ class Session {
       this.showToast(delivery ? "Sent to agent" : "Copied to clipboard", "done");
     } catch (error) {
       this.showToast(error instanceof Error ? error.message : String(error), "failed");
+    }
+  }
+
+  private async deliverComment(selection: { id: string; url: string; selection: string }, comment?: string) {
+    const { id, url, selection: content } = selection;
+    const args = { ...this.selectionDestination, id, url, selection: content, comment, cwd: this.ctx.cwd };
+    const { stdout } = await promisify(execFile)("rex", ["do", "terminal_browser_annotate", "--args", JSON.stringify(args), "--json"], { env: this.ctx.env });
+    const result = JSON.parse(stdout);
+    if (result === "cancelled") return;
+    if (result !== "sent" && result !== "copied") throw new Error("Rex did not confirm delivery");
+    this.showToast(result === "sent" ? "Comment sent" : "Comment copied", "done");
+  }
+
+  private closeComment() {
+    if (this.previewDraft?.sending) return;
+    this.previewDraft = null;
+    this.leaveOverlay();
+    this.render();
+  }
+
+  private async submitComment(text: string) {
+    const draft = this.previewDraft;
+    if (!draft || draft.sending || !text.trim()) return;
+    draft.sending = true;
+    draft.error = "";
+    this.render();
+    try {
+      await this.deliverComment(draft, text.trim());
+      draft.sending = false;
+      this.closeComment();
+    } catch (error) {
+      draft.sending = false;
+      draft.error = (error as { stderr?: string }).stderr?.trim() || "Comment was not sent. Press Enter to retry.";
+      this.render();
     }
   }
 
@@ -1522,6 +1581,9 @@ class Session {
 
   private toolbarMenuItems(): PageMenuItem[] {
     return [
+      ...(this.previewBar ? ["url.edit", "tab.copyLink"] as const : []).map((id) => ({
+        id, label: commandLabel(id), shortcut: this.keymap.label(id), enabled: this.tabs.count > 0,
+      })),
       ...this.toolMenuItems(),
       {
         id: "clear-data",
@@ -1849,6 +1911,7 @@ class Session {
         bordered: this.settings.get("window.border") === "on",
         rounded: this.settings.get("window.rounded") === "on",
         toolbar: reviewing || this.toolbarShown,
+        preview: this.previewBar,
       },
     );
     this.layout = result.chrome;

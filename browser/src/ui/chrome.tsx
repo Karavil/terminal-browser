@@ -18,6 +18,7 @@ import {
   ReviewToolbar,
 } from "./record-bar";
 import { TabStrip } from "./tab-strip";
+import { PreviewBar, type PreviewControls } from "./preview-bar";
 import { makeTheme, mix, withAlpha } from "./theme";
 import type { Theme } from "./theme";
 import { usePulse } from "./pulse";
@@ -67,6 +68,7 @@ export function Chrome({
   devtools,
   profiling,
   grabActive,
+  previewControls,
   env,
   displayScale,
 }: {
@@ -96,6 +98,7 @@ export function Chrome({
   devtools: DevtoolsView | null;
   profiling: boolean;
   grabActive: boolean;
+  previewControls: PreviewControls | null;
   env: NodeJS.ProcessEnv;
   displayScale: number;
 }) {
@@ -119,6 +122,9 @@ export function Chrome({
       {layout.toolbarHeight > 0 &&
         (record?.stopped ? (
           <ReviewToolbar view={record} actions={actions} layout={layout} theme={theme} safeRight={safeRight} />
+        ) : previewControls && (!record && !profiling || previewControls.draft) ? (
+          <PreviewBar controls={previewControls} actions={actions} layout={layout} theme={theme} state={state}
+            tabs={tabs} scroll={tabScroll} selecting={grabActive} safeRight={safeRight} />
         ) : (
           <Toolbar
             state={state}
@@ -714,4 +720,3 @@ function ToolbarButton({
     </Box>
   );
 }
-
